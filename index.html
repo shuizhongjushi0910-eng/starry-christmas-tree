@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>MERRY CHRISTMAS</title>
+  <link rel="icon" href="snowman.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="styles.css?v=20261225j" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <!-- WebGL GPU 粒子画布 + 高清拍立得前景层 -->
+  <canvas id="glCanvas"></canvas>
+  <canvas id="overlayCanvas"></canvas>
+
+  <!-- 摄像头隔空星光指针 -->
+  <div class="air-cursor hidden" id="airCursor" aria-hidden="true">
+    <div class="air-cursor-ring"></div>
+  </div>
+
+  <!-- 摄像头状态微提示（仅在连接异常时浮现） -->
+  <div class="camera-toast hidden" id="cameraToast" role="status" aria-live="polite"></div>
+
+  <!-- 顶部极简透明栏：只保留标题 + 音乐/手势两枚小图标 -->
+  <header class="top-hud">
+    <h1 class="brand-title" id="siteTitleText">MERRY CHRISTMAS</h1>
+
+    <div class="hud-actions">
+      <button class="circle-icon-btn" id="musicBtn" type="button" aria-label="音乐" title="音乐">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 17.5a2.5 2.5 0 1 1-1.5-2.3V6.8l10-2.3v8.8a2.5 2.5 0 1 1-1.5-2.3V7.1L9 8.7v8.8Z" fill="currentColor"/>
+        </svg>
+      </button>
+
+      <button class="circle-icon-btn" id="gestureBtn" type="button" aria-label="隔空手势" title="隔空手势">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 11V6a2 2 0 0 0-4 0v4"/>
+          <path d="M14 10V4a2 2 0 0 0-4 0v6"/>
+          <path d="M10 10.5V5a2 2 0 0 0-4 0v9"/>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.8-5.9-2.2L3.3 17a2 2 0 0 1 2.8-2.8L8 16"/>
+        </svg>
+      </button>
+
+      <button class="circle-icon-btn" id="settingsBtn" type="button" aria-label="手势与场景设置" title="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"/>
+          <circle cx="9" cy="7" r="2.2" fill="rgba(12, 22, 44, 0.95)"/>
+          <line x1="4" y1="17" x2="20" y2="17"/>
+          <circle cx="15" cy="17" r="2.2" fill="rgba(12, 22, 44, 0.95)"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 极简纯符号设置浮层（手势速度 + 极简星光信箱小锁） -->
+  <div class="settings-popover hidden" id="settingsPopover" role="dialog" aria-label="设置">
+    <div class="settings-row-head">
+      <span class="settings-icon-badge" aria-hidden="true" title="手势旋转速度">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-4 0v4"/>
+          <path d="M14 10V4a2 2 0 0 0-4 0v6"/>
+          <path d="M10 10.5V5a2 2 0 0 0-4 0v9"/>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.8-5.9-2.2L3.3 17a2 2 0 0 1 2.8-2.8L8 16"/>
+        </svg>
+      </span>
+      <span class="settings-value-pill" id="gestureSpeedVal">1.0×</span>
+    </div>
+    <input class="glass-range-slider" id="gestureSpeedSlider" type="range" min="0.4" max="2.2" step="0.1" value="1.0" aria-label="手势旋转速度" />
+    <div class="speed-preset-row" id="speedPresetRow">
+      <button type="button" class="speed-preset-btn" data-speed="0.6">0.6×</button>
+      <button type="button" class="speed-preset-btn active" data-speed="1.0">1.0×</button>
+      <button type="button" class="speed-preset-btn" data-speed="1.6">1.6×</button>
+    </div>
+
+    <div class="settings-divider mini-divider" aria-hidden="true"></div>
+
+    <!-- 极简纯符号管理员信箱锁（平时仅露一枚静谧小锁图标，零文字打扰） -->
+    <div class="mailbox-lock-wrap" id="mailboxLockWrap">
+      <div class="lock-icon-row" id="lockCollapsedRow">
+        <button type="button" class="mini-lock-trigger" id="togglePassBoxBtn" aria-label="管理员发信解锁" title="管理员发信">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="lock-input-box hidden" id="adminPassBox">
+        <div class="admin-input-row">
+          <input class="admin-pass-input" id="adminPassInput" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="密码" aria-label="密码" />
+          <button type="button" class="admin-unlock-btn icon-check-btn" id="adminUnlockBtn" aria-label="确认">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </button>
+        </div>
+        <div class="admin-err-msg hidden" id="adminPassErr">✕</div>
+      </div>
+
+      <div class="mailbox-admin-bar hidden" id="mailboxAdminBar">
+        <button type="button" class="mailbox-send-pill" id="openBroadcastBtn" aria-label="群发一封新信">
+          <span>✦ 发新信</span>
+        </button>
+        <div class="mailbox-mini-icons">
+          <button type="button" class="mini-lock-trigger" id="toggleGhTokenBtn" aria-label="配置 GitHub 令牌" title="GitHub Token">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="15" r="4"/>
+              <path d="m10.85 12.15 7.15-7.15"/>
+              <path d="m15 8 2 2"/>
+              <path d="m17.5 5.5 2 2"/>
+            </svg>
+          </button>
+          <button type="button" class="mini-lock-trigger" id="adminLockBackBtn" aria-label="锁定" title="锁定">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+              <path d="M8 11V7a4 4 0 0 1 7.4-2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="lock-input-box hidden" id="ghTokenBox">
+        <div class="admin-input-row">
+          <input class="admin-pass-input" id="ghTokenInput" type="password" autocomplete="off" placeholder="GitHub Token" aria-label="GitHub Token" />
+          <button type="button" class="admin-unlock-btn icon-check-btn" id="saveGhTokenBtn" aria-label="保存令牌">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 极简音乐浮层 -->
+  <div class="music-popover hidden" id="musicPopover" role="dialog" aria-label="音乐">
+    <div class="popover-head">
+      <button type="button" class="mini-play-btn" id="togglePlayBtn" aria-label="播放或暂停">▶</button>
+      <label class="mini-import-btn" title="导入本地音乐">
+        <input type="file" id="customAudioInput" accept="audio/*" hidden />
+        <span>＋ 本地音频</span>
+      </label>
+    </div>
+    <div class="track-list" id="trackList"></div>
+  </div>
+
+  <!-- 极简摄像头迷你预览（带实时手势识别高亮反馈） -->
+  <div class="gesture-hud hidden" id="gestureHud">
+    <div class="camera-box">
+      <video id="cameraVideo" playsinline webkit-playsinline="true" muted autoplay></video>
+      <canvas id="handOverlayCanvas" width="160" height="120"></canvas>
+      <span class="camera-live-dot" id="cameraLiveDot" aria-hidden="true"></span>
+      <button class="camera-close" id="closeCameraBtn" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="gesture-icons-row" id="gestureIconsRow" aria-hidden="true">
+      <span data-g="float" title="张手挥动：旋转选图 / 看图时左右翻页">🖐️</span>
+      <span data-g="pinch" title="两指捏合：打开照片 / 再捏一次关闭">🤏</span>
+      <span data-g="fist" title="握拳：看图即刻翻页 / 看树切3D形态">✊</span>
+    </div>
+  </div>
+
+  <!-- 照片 3D 粒子独赏时的悬浮液态玻璃控制胶囊（平时隐藏） -->
+  <div class="photo-3d-bar hidden" id="photo3dBar" aria-label="3D照片控制">
+    <button class="mini-3d-btn hidden" id="prev3dPhotoBtn" type="button" aria-label="上一张3D照片">‹</button>
+    <button class="mini-3d-btn tree-return-btn" id="backTreeBtn" type="button" aria-label="返回圣诞树" title="回到圣诞树">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 5 11 9 11 4 18 20 18 15 11 19 11 12 2"/>
+        <line x1="12" y1="18" x2="12" y2="22"/>
+      </svg>
+    </button>
+    <button class="mini-3d-btn hidden" id="next3dPhotoBtn" type="button" aria-label="下一张3D照片">›</button>
+  </div>
+
+  <!-- 极简底部胶囊：纯图标（照片 · 切换3D粒子形态 · 卡片），保持画面极致干净 -->
+  <nav class="bottom-dock" aria-label="控制栏">
+    <!-- 极简液态玻璃拆信引导微胶囊（轻悬浮于信封正上方，轻点即拆信） -->
+    <button type="button" class="letter-invite-pill hidden" id="letterInvitePill" aria-label="拆开圣诞来信">
+      <span class="invite-spark" aria-hidden="true">✦</span>
+      <span class="invite-text" id="letterInviteText">拆开圣诞来信</span>
+      <span class="invite-arrow" aria-hidden="true">›</span>
+    </button>
+
+    <button class="dock-icon-btn" id="addPhotoBtn" type="button" aria-label="挂拍立得" title="挂拍立得">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+        <circle cx="12" cy="13" r="4"/>
+      </svg>
+      <span class="photo-count-dot hidden" id="photoCountDot">0</span>
+    </button>
+
+    <button class="dock-icon-btn morph-cycle-btn" id="cycleShapeBtn" type="button" aria-label="切换圣诞粒子形态" title="切换粒子形态">
+      <svg class="morph-star-svg" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2.9 14.85 8.68 21.22 9.61 16.61 14.1 17.7 20.44 12 17.44 6.3 20.44 7.39 14.1 2.78 9.61 9.15 8.68 12 2.9Z"/>
+      </svg>
+    </button>
+
+    <button class="dock-icon-btn" id="openCardBtn" type="button" aria-label="圣诞卡片" title="圣诞卡片">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="2.5"/>
+        <path d="m22 7-10 6L2 7"/>
+      </svg>
+      <span class="card-unread-dot hidden" id="cardUnreadDot" aria-hidden="true"></span>
+    </button>
+  </nav>
+
+  <!-- 弹窗 1：极致通透 Apple 液态玻璃拍立得卡（无叉号，轻点照片外部自动退回） -->
+  <div class="modal-backdrop hidden" id="photoModal" role="dialog" aria-modal="true" aria-label="查看照片">
+    <div class="photo-modal-column">
+      <div class="photo-viewer-wrap">
+        <button class="nav-arrow nav-prev hidden" id="prevPhotoBtn" type="button" aria-label="上一张">‹</button>
+
+        <div class="polaroid-stage">
+          <div class="polaroid-3d" id="polaroid3dCard">
+            <div class="polaroid-face polaroid-front crystal-glass-card">
+              <div class="liquid-sheen" aria-hidden="true"></div>
+              <div class="polaroid-photo-wrap">
+                <img id="modalPhotoImg" alt="照片" />
+              </div>
+              <div class="polaroid-chin" id="polaroidChin">
+                <p class="polaroid-caption" id="modalCaption"></p>
+                <span class="polaroid-date-clean" id="modalDate">2026.12.25</span>
+              </div>
+            </div>
+
+            <div class="polaroid-face polaroid-back crystal-glass-card">
+              <div class="liquid-sheen" aria-hidden="true"></div>
+              <div class="back-top-row">
+                <span class="back-top-date" id="modalBackDate">2026.12.25</span>
+                <button type="button" class="mini-circle-btn back-corner-btn" id="editBackNoteBtn" aria-label="编辑背面悄悄话" title="编辑背面">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9"/>
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                  </svg>
+                </button>
+                <button type="button" class="mini-circle-btn back-corner-btn back-save-btn hidden" id="saveBackNoteBtn" aria-label="保存背面悄悄话" title="保存">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="back-note-lines" id="backNoteLines">
+                <p id="modalBackNote"></p>
+                <textarea class="back-note-textarea hidden" id="modalBackNoteInput" rows="5" maxlength="160" placeholder="写下背面悄悄话…"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button class="nav-arrow nav-next hidden" id="nextPhotoBtn" type="button" aria-label="下一张">›</button>
+      </div>
+
+      <div class="photo-float-pill" role="toolbar" aria-label="照片操作">
+        <button class="pill-action-btn gold-pill-btn" id="particleizePhotoBtn" type="button" aria-label="粒子化照片" title="粒子化">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="6.5" cy="17.5" r="2.1"/>
+            <circle cx="12" cy="17.5" r="1.9"/>
+            <circle cx="6.5" cy="12" r="1.9"/>
+            <circle cx="12" cy="12" r="1.65"/>
+            <circle cx="17.2" cy="16.2" r="1.35" opacity="0.82"/>
+            <circle cx="7.4" cy="6.8" r="1.35" opacity="0.82"/>
+            <circle cx="14.6" cy="7.2" r="1.45" opacity="0.9"/>
+            <circle cx="18.6" cy="10.4" r="1.2" opacity="0.72"/>
+            <circle cx="18.8" cy="5.2" r="1.5"/>
+          </svg>
+        </button>
+
+        <button class="pill-action-btn" id="flipPhotoBtn" type="button" aria-label="翻面查看悄悄话" title="翻到背面看悄悄话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span class="note-indicator-dot hidden" id="flipNoteDot" aria-hidden="true"></span>
+        </button>
+
+        <button class="pill-action-btn danger-pill-btn" id="deletePhotoBtn" type="button" aria-label="取下照片" title="取下">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6M14 11v6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="photo-dots-bar hidden" id="photoDotsBar" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：高定 Apple 液态玻璃拍照 & 传图面板（广角全景取景 · 快门闪光显影 · 悬浮玻璃胶囊） -->
+  <div class="modal-backdrop hidden" id="uploadModal" role="dialog" aria-modal="true" aria-label="添加照片">
+    <div class="upload-modal-shell">
+      <div class="upload-glass-card liquid-glass">
+        <div class="liquid-sheen" aria-hidden="true"></div>
+
+        <div class="upload-glass-inner">
+          <div class="sheet-top-bar">
+            <div class="glass-segment-pill" role="tablist" aria-label="照片来源">
+              <button type="button" class="seg-pill-btn active" id="openSelfieBtn" role="tab" aria-label="相机自拍" title="相机">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+                <span>相机</span>
+              </button>
+              <button type="button" class="seg-pill-btn" id="chooseAlbumBtn" role="tab" aria-label="上传图片" title="上传图片">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2"/>
+                  <circle cx="8.5" cy="10.5" r="1.5"/>
+                  <path d="m21 15-5-5L5 19"/>
+                </svg>
+                <span>相册</span>
+              </button>
+            </div>
+            <button class="mini-circle-btn" id="closeUploadBtn" type="button" aria-label="关闭">×</button>
+          </div>
+
+          <input type="file" id="photoFileInput" accept="image/*" multiple hidden />
+          <input type="file" id="selfieFileInput" accept="image/*" capture="user" hidden />
+
+          <div class="upload-dropzone glass-viewfinder" id="uploadDropzone">
+            <div class="selfie-live-wrap hidden" id="selfieLiveWrap">
+              <video id="selfieVideo" class="beauty-on" playsinline webkit-playsinline="true" muted autoplay></video>
+              <div class="selfie-beauty-glow" id="selfieBeautyGlow" aria-hidden="true"></div>
+              <div class="viewfinder-corners" aria-hidden="true">
+                <i></i><i></i><i></i><i></i>
+              </div>
+            </div>
+
+            <img id="uploadPreviewImg" class="hidden" alt="预览" />
+            <div class="camera-shutter-fx" id="cameraShutterFx" aria-hidden="true"></div>
+            <div class="camera-flash-fx" id="cameraFlashFx" aria-hidden="true"></div>
+            <span class="multi-badge hidden" id="multiCountBadge"></span>
+            <button type="button" class="retake-glass-pill hidden" id="retakeBtn" aria-label="重拍或重选" title="重拍">↻ 重拍</button>
+
+            <div class="upload-placeholder" id="uploadPlaceholder">
+              <svg class="placeholder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                <circle cx="12" cy="13" r="4"/>
+              </svg>
+              <span class="placeholder-sub" id="uploadPlaceholderHint">轻点开启广角相机 · 或切至相册</span>
+            </div>
+          </div>
+
+          <!-- 独立置于取景框正下方的液态玻璃快门控制条，100% 不遮挡任何相机画面！ -->
+          <div class="selfie-control-dock hidden" id="selfieControlDock">
+            <button type="button" class="selfie-mini-btn" id="switchFacingBtn" aria-label="切换镜头" title="切换前后镜头">⇄</button>
+            <button type="button" class="selfie-shutter-btn" id="takeSelfieBtn" aria-label="拍照" title="轻点拍照"><span></span></button>
+            <button type="button" class="beauty-pill-btn dock-beauty-pill active" id="toggleBeautyBtn" aria-label="切换美颜">✨ 美颜</button>
+          </div>
+
+          <div class="glass-caption-stack">
+            <label class="glass-caption-row">
+              <span class="caption-tag gold">正面</span>
+              <input id="photoCaptionInput" type="text" maxlength="24" placeholder="照片下方的标题（选填）" />
+            </label>
+            <div class="glass-caption-divider" aria-hidden="true"></div>
+            <label class="glass-caption-row">
+              <span class="caption-tag">背面</span>
+              <input id="photoBackNoteInput" type="text" maxlength="80" placeholder="翻到背面显示的悄悄话（选填）" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 与圣诞卡片、拍立得一脉相承的悬浮液态玻璃操作胶囊 -->
+      <div class="photo-float-pill upload-float-pill">
+        <button class="upload-pill-btn primary-gold" id="confirmHangPhotoBtn" type="button" disabled aria-label="挂上圣诞树">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span>挂上圣诞树</span>
+        </button>
+        <button class="upload-pill-btn secondary-particle" id="hangAndParticleizeBtn" type="button" disabled aria-label="挂上并3D粒子化" title="变为3D粒子">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="6.5" cy="17.5" r="2.1"/>
+            <circle cx="12" cy="17.5" r="1.9"/>
+            <circle cx="6.5" cy="12" r="1.9"/>
+            <circle cx="12" cy="12" r="1.65"/>
+            <circle cx="17.2" cy="16.2" r="1.35" opacity="0.82"/>
+            <circle cx="7.4" cy="6.8" r="1.35" opacity="0.82"/>
+            <circle cx="14.6" cy="7.2" r="1.45" opacity="0.9"/>
+            <circle cx="18.6" cy="10.4" r="1.2" opacity="0.72"/>
+            <circle cx="18.8" cy="5.2" r="1.5"/>
+          </svg>
+          <span>3D 粒子化</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：粒子记忆风 · Apple 液态玻璃圣诞卡片（内置 5 颗悬浮发光玻璃球色盘） -->
+  <div class="modal-backdrop hidden" id="cardModal" role="dialog" aria-modal="true" aria-label="圣诞卡片">
+    <div class="card-modal-shell">
+      <!-- 卡片预览（双面 3D 翻转液态玻璃 + 多封星光信箱） -->
+      <div class="xmas-card-stage" id="cardViewPane">
+        <div class="card-carousel-row">
+          <button class="nav-arrow nav-prev hidden" id="prevLetterBtn" type="button" aria-label="上一封信">‹</button>
+
+          <div class="xmas-card-3d-wrap">
+            <div class="xmas-card-3d" id="xmasCard3d">
+              <article class="xmas-card xmas-card-face xmas-card-front-face liquid-glass theme-pine align-center" id="xmasCardEl">
+                <div class="liquid-sheen" aria-hidden="true"></div>
+                <div class="xmas-card-inner">
+                  <div class="card-corner-tools">
+                    <button type="button" class="mini-circle-btn gold-corner-btn hidden" id="quickBroadcastBtn" aria-label="群发新信" title="群发一封新信">＋</button>
+                    <button type="button" class="mini-circle-btn hidden" id="deleteMailboxLetterBtn" aria-label="撤回这封信" title="撤回这封信">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="mini-circle-btn has-badge-btn" id="flipViewCardBtn" aria-label="翻转查看背面" title="翻看背面">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                        <path d="M16 16h5v5"/>
+                      </svg>
+                      <span class="mini-gold-dot hidden" id="cardBackDot" aria-hidden="true"></span>
+                    </button>
+                    <button type="button" class="mini-circle-btn" id="openDesignerQuickBtn" aria-label="编辑卡片" title="编辑">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9"/>
+                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="mini-circle-btn" id="saveCardImgBtn" aria-label="保存图片" title="保存图片">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" y1="15" x2="12" y2="3"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="mini-circle-btn" id="closeCardBtn" aria-label="关闭">×</button>
+                  </div>
+
+                  <div class="card-emblem" id="cardEmblemBox" aria-hidden="true"></div>
+                  <h2 class="card-title" id="cardTitleText"></h2>
+                  <div class="card-divider"><span>❄</span></div>
+                  <p class="card-to" id="cardToText"></p>
+                  <div class="card-body" id="cardBodyText"></div>
+                  <p class="card-footer-note" id="cardFooterNoteText"></p>
+                  <div class="card-sign-row">
+                    <span class="card-date" id="cardDateText"></span>
+                    <span class="card-from" id="cardFromText"></span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="xmas-card xmas-card-face xmas-card-back-face liquid-glass theme-pine align-center" id="xmasCardBackEl">
+                <div class="liquid-sheen" aria-hidden="true"></div>
+                <div class="xmas-card-inner xmas-card-back-inner">
+                  <div class="card-back-head">
+                    <span class="card-back-date" id="cardViewBackDate">2026.12.25</span>
+                    <div class="card-corner-tools inline-tools">
+                      <button type="button" class="mini-circle-btn" id="flipViewBackBtn" aria-label="翻回正面" title="翻回正面">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                          <path d="M3 3v5h5"/>
+                          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                          <path d="M16 16h5v5"/>
+                        </svg>
+                      </button>
+                      <button type="button" class="mini-circle-btn" id="editBackDirectBtn" aria-label="编辑背面" title="编辑背面">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M12 20h9"/>
+                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                        </svg>
+                      </button>
+                      <button type="button" class="mini-circle-btn" id="closeCardBackBtn" aria-label="关闭">×</button>
+                    </div>
+                  </div>
+                  <div class="card-back-body-wrap">
+                    <p class="card-back-note-text" id="cardViewBackText"></p>
+                  </div>
+                  <div class="card-back-foot-mark" aria-hidden="true">✦</div>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <button class="nav-arrow nav-next hidden" id="nextLetterBtn" type="button" aria-label="下一封信">›</button>
+        </div>
+
+        <div class="photo-dots-bar letter-dots-bar hidden" id="letterDotsBar" aria-hidden="true"></div>
+
+        <!-- 极简一体式悬浮液态玻璃胶囊：挂上圣诞树 · 我也写一封 · 复制链接 -->
+        <div class="photo-float-pill card-view-pill unified-glass-pill" role="toolbar" aria-label="卡片互动">
+          <button type="button" class="pill-action-btn" id="hangCardOnTreeBtn" aria-label="挂上圣诞树" title="把卡片挂上圣诞树">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2.8 5.8 11.2 9.2 11.2 4.5 18 19.5 18 14.8 11.2 18.2 11.2 12 2.8"/>
+              <line x1="12" y1="18" x2="12" y2="21.2"/>
+            </svg>
+          </button>
+          <span class="pill-sep" aria-hidden="true"></span>
+          <button type="button" class="pill-link-cta" id="writeNewLetterBtn" aria-label="我也写一封给朋友">
+            <span class="cta-spark" aria-hidden="true">✦</span>
+            <span>我也写一封</span>
+          </button>
+          <span class="pill-sep" aria-hidden="true"></span>
+          <button type="button" class="pill-action-btn" id="shareCardLinkBtn" aria-label="复制专属卡片链接" title="复制链接分享">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 极简所见即所得 · 双面 3D 翻转原位液态玻璃编辑页 -->
+      <div class="card-editor-stage hidden" id="cardDesignPane">
+        <div class="xmas-card-3d-wrap">
+          <div class="xmas-card-3d" id="xmasCardEditor3d">
+            <article class="xmas-card xmas-card-face xmas-card-front-face liquid-glass theme-pine align-center editor-glass-card" id="xmasCardEditorEl">
+              <div class="liquid-sheen" aria-hidden="true"></div>
+              <div class="xmas-card-inner editor-card-inner">
+                <div class="editor-minimal-bar">
+                  <div class="orb-dock compact-orbs" id="liveThemeOrbDock" aria-label="选择卡片玻璃色调">
+                    <button type="button" class="glass-orb orb-frost active" data-theme="frost" aria-label="冰晶"></button>
+                    <button type="button" class="glass-orb orb-pine" data-theme="pine" aria-label="松绿"></button>
+                    <button type="button" class="glass-orb orb-obsidian" data-theme="obsidian" aria-label="黑曜"></button>
+                    <button type="button" class="glass-orb orb-champagne" data-theme="champagne" aria-label="香槟"></button>
+                    <button type="button" class="glass-orb orb-velvet" data-theme="velvet" aria-label="绯红"></button>
+                  </div>
+
+                  <div class="editor-right-tools">
+                    <button type="button" class="mini-circle-btn has-badge-btn" id="flipEditorCardBtn" aria-label="翻到背面编辑" title="翻到背面写字">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                        <path d="M16 16h5v5"/>
+                      </svg>
+                      <span class="mini-gold-dot hidden" id="editorBackDot" aria-hidden="true"></span>
+                    </button>
+                    <button type="button" class="mini-circle-btn" id="cycleEmblemBtn" aria-label="切换徽章" title="切换顶部徽章">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="12 3 6.5 11.5 9.5 11.5 5.5 18 18.5 18 14.5 11.5 17.5 11.5 12 3"/>
+                        <line x1="12" y1="18" x2="12" y2="21"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="mini-circle-btn" id="toggleAlignBtn" aria-label="切换对齐" title="切换对齐">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="5" y1="17" x2="19" y2="17"/>
+                      </svg>
+                    </button>
+                    <button class="mini-circle-btn" id="closeDesignBtn" type="button" aria-label="取消返回">×</button>
+                  </div>
+                </div>
+
+                <button type="button" class="card-emblem editor-emblem-btn" id="editorEmblemBox" aria-label="点击切换顶部徽章" title="轻点切换徽章"></button>
+
+                <input class="inline-glass-input title-input" id="edTitle" type="text" maxlength="32" placeholder="Merry Christmas" />
+                <div class="card-divider"><span>❄</span></div>
+                <input class="inline-glass-input to-input" id="edTo" type="text" maxlength="28" placeholder="To 你的朋友" />
+                <textarea class="inline-glass-textarea body-input" id="edBody" rows="4" placeholder="写给 TA 的圣诞祝福…"></textarea>
+                <input class="inline-glass-input footer-input" id="edFooterNote" type="text" maxlength="60" placeholder="Merry Christmas · 2026" />
+
+                <div class="editor-sign-row">
+                  <input class="inline-glass-input sign-input date-input" id="edDate" type="text" maxlength="20" placeholder="2026.12.25" />
+                  <input class="inline-glass-input sign-input from-input" id="edFrom" type="text" maxlength="28" placeholder="From 你的署名" />
+                </div>
+              </div>
+            </article>
+
+            <article class="xmas-card xmas-card-face xmas-card-back-face liquid-glass theme-pine align-center editor-glass-card" id="xmasCardEditorBackEl">
+              <div class="liquid-sheen" aria-hidden="true"></div>
+              <div class="xmas-card-inner xmas-card-back-inner editor-back-inner">
+                <div class="card-back-head">
+                  <span class="card-back-date" id="editorBackDateLabel">2026.12.25</span>
+                  <div class="editor-right-tools">
+                    <button type="button" class="mini-circle-btn" id="flipEditorFrontBtn" aria-label="翻回正面" title="翻回正面">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                        <path d="M16 16h5v5"/>
+                      </svg>
+                    </button>
+                    <button class="mini-circle-btn" id="closeDesignBackBtn" type="button" aria-label="取消返回">×</button>
+                  </div>
+                </div>
+                <div class="card-back-body-wrap">
+                  <textarea class="inline-glass-textarea editor-back-textarea" id="edBackNote" rows="6" maxlength="240" placeholder="写下卡片背面的悄悄话…"></textarea>
+                </div>
+                <div class="card-back-foot-mark" aria-hidden="true">✦</div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- 对称一体式悬浮液态玻璃胶囊：挂上圣诞树 · 生成链接 · 保存预览 -->
+        <div class="photo-float-pill editor-action-pill unified-glass-pill" role="toolbar" aria-label="编辑完成操作">
+          <button type="button" class="pill-action-btn" id="saveAndHangCardBtn" aria-label="保存并挂上圣诞树" title="挂上圣诞树">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2.8 5.8 11.2 9.2 11.2 4.5 18 19.5 18 14.8 11.2 18.2 11.2 12 2.8"/>
+              <line x1="12" y1="18" x2="12" y2="21.2"/>
+            </svg>
+          </button>
+          <span class="pill-sep" aria-hidden="true"></span>
+          <button type="button" class="pill-link-cta" id="copyShareUrlBtn" aria-label="生成并复制专属链接" title="保存并复制链接发给朋友">
+            <span class="cta-spark" aria-hidden="true">✦</span>
+            <span id="editorPrimaryCtaText">生成链接</span>
+          </button>
+          <span class="pill-sep" aria-hidden="true"></span>
+          <button type="button" class="pill-action-btn" id="applyCardDesignBtn" aria-label="完成保存" title="保存预览">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.6"/>
+              <path d="m8.7 12.2 2.2 2.2 4.5-4.6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="keepsakeCanvas" width="1080" height="1520" hidden></canvas>
+
+  <script src="config.js?v=20261225j"></script>
+  <script src="audio.js?v=20261224b"></script>
+  <script src="particles.js?v=20261224m"></script>
+  <script src="hand-tracking.js?v=20261225c"></script>
+  <script src="gestures.js?v=20261225c"></script>
+  <script src="app.js?v=20261225j"></script>
+</body>
+</html>

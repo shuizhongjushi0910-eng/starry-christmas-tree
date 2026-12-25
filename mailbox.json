@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "letters": [
+    {
+      "id": "welcome_2026",
+      "theme": "pine",
+      "emblem": "pine",
+      "align": "center",
+      "title": "Merry Christmas",
+      "to": "To You",
+      "body": "Merry Christmas\n\nAt Least Happy Today\n\n祝你一切都好\n\n心想事成",
+      "footerNote": "Merry Christmas · 2026",
+      "date": "2026.12.25",
+      "from": "From 水中居士",
+      "backNote": "",
+      "createdAt": 1798185600000
+    }
+  ]
+}

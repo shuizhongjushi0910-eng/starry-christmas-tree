@@ -1,0 +1,2811 @@
+:root {
+  --bg-deep: #030712;
+  --bg-mid: #081224;
+  --bg-glow: #10203a;
+  --gold: #f5d487;
+  --gold-dim: rgba(245, 212, 135, 0.44);
+  --gold-line: rgba(245, 212, 135, 0.22);
+  --cream: #f8f5ee;
+  --text-dim: rgba(244, 239, 228, 0.58);
+  --glass-bg: rgba(7, 14, 28, 0.58);
+  --serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: radial-gradient(ellipse at 50% 44%, var(--bg-glow) 0%, var(--bg-mid) 48%, var(--bg-deep) 100%);
+  color: var(--cream);
+  font-family: var(--sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ambient-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(245, 212, 135, 0.11) 0%, rgba(28, 190, 142, 0.04) 34%, transparent 64%),
+    radial-gradient(ellipse at 50% 100%, rgba(160, 210, 255, 0.07) 0%, transparent 40%);
+}
+
+#glCanvas, #overlayCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#glCanvas {
+  z-index: 1;
+  pointer-events: none;
+}
+
+#overlayCanvas {
+  z-index: 2;
+  touch-action: none;
+  cursor: grab;
+}
+
+#overlayCanvas:active {
+  cursor: grabbing;
+}
+
+.hidden {
+  display: none !important;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ============ 隔空星光指针（GPU translate3d 零回流） ============ */
+.air-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 35;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(-100px, -100px, 0);
+}
+
+.air-cursor-ring {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 212, 135, 0.92);
+  background: radial-gradient(circle, rgba(255, 248, 224, 0.52) 0%, rgba(245, 212, 135, 0.08) 65%, transparent 100%);
+  box-shadow: 0 0 14px rgba(245, 212, 135, 0.68);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.air-cursor.locked .air-cursor-ring {
+  transform: scale(1.48);
+  border-color: #ffffff;
+  box-shadow: 0 0 24px rgba(245, 212, 135, 0.96);
+}
+
+.air-cursor.hooked .air-cursor-ring {
+  transform: scale(0.7);
+  background: rgba(245, 212, 135, 0.85);
+}
+
+.camera-toast {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(88vw, 380px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 152, 0.45);
+  background: linear-gradient(145deg, rgba(16, 26, 48, 0.86), rgba(8, 14, 28, 0.90));
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  color: #fae5b2;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+  animation: glassPop 0.22s ease;
+}
+
+/* ============ 顶部极简透明栏 ============ */
+.top-hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(16px + env(safe-area-inset-top)) 18px 8px;
+  pointer-events: none;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  color: rgba(248, 245, 238, 0.85);
+  text-shadow: 0 2px 14px rgba(245, 212, 135, 0.25);
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+/* ============ Apple 液态玻璃（Liquid Glass）核心材质 ============ */
+.liquid-glass {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(28px) saturate(185%) brightness(1.08);
+  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.08);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.52);
+  border-left: 1px solid rgba(255, 255, 255, 0.32);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 224, 158, 0.28);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -16px 32px rgba(255, 255, 255, 0.05),
+    0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.liquid-sheen {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.16) 46%,
+    rgba(255, 240, 200, 0.07) 52%,
+    transparent 64%
+  );
+  transform: translateX(-35%) rotate(8deg);
+  animation: liquidFlow 9s ease-in-out infinite;
+}
+
+.circle-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border-top: 1px solid rgba(255, 255, 255, 0.46);
+  border-left: 1px solid rgba(255, 255, 255, 0.26);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.22);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(12, 22, 44, 0.36));
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 8px 20px rgba(0, 0, 0, 0.32);
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.circle-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.circle-icon-btn.active {
+  background: rgba(245, 212, 135, 0.2);
+  border-color: rgba(245, 212, 135, 0.7);
+  box-shadow: 0 0 16px rgba(245, 212, 135, 0.24);
+}
+
+.circle-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* ============ 极简音乐浮层 & 液态玻璃设置浮层 ============ */
+.music-popover,
+.settings-popover {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top));
+  right: 18px;
+  z-index: 32;
+  width: min(72vw, 186px);
+  padding: 12px 13px;
+  border-radius: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.36);
+  border-left: 1px solid rgba(255, 255, 255, 0.20);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.28);
+  background: linear-gradient(155deg, rgba(18, 28, 52, 0.88), rgba(7, 14, 28, 0.92));
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 18px 44px rgba(0, 0, 0, 0.56);
+  animation: popoverIn 0.2s ease;
+}
+
+.settings-icon-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  background: rgba(245, 212, 135, 0.12);
+  border: 1px solid rgba(245, 212, 135, 0.26);
+}
+
+.settings-icon-badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-divider.mini-divider {
+  margin: 10px 0 8px;
+}
+
+.mailbox-lock-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lock-icon-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mini-lock-trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 250, 238, 0.62);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mini-lock-trigger svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mini-lock-trigger:hover {
+  border-color: rgba(245, 212, 135, 0.48);
+  color: var(--gold);
+  background: rgba(245, 212, 135, 0.12);
+}
+
+.mini-lock-trigger.token-ready {
+  border-color: rgba(96, 230, 174, 0.48);
+  color: #7eeec0;
+  background: rgba(75, 232, 180, 0.12);
+}
+
+.icon-check-btn {
+  width: 30px;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-check-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mailbox-admin-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mailbox-send-pill {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 212, 135, 0.45);
+  background: linear-gradient(145deg, rgba(248, 224, 162, 0.20), rgba(245, 212, 135, 0.08));
+  color: #f8e2a8;
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mailbox-send-pill:hover {
+  border-color: rgba(245, 212, 135, 0.72);
+  background: rgba(245, 212, 135, 0.24);
+  color: #fff6dc;
+}
+
+.mailbox-mini-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.settings-label {
+  font-size: 12.5px;
+  color: rgba(255, 252, 244, 0.88);
+  letter-spacing: 0.04em;
+}
+
+.settings-value-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 212, 135, 0.45);
+  background: rgba(245, 212, 135, 0.15);
+  color: var(--gold);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(245, 212, 135, 0.28), rgba(245, 212, 135, 0.65));
+  outline: none;
+  margin: 4px 0 12px;
+  cursor: pointer;
+}
+
+.glass-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffdf4, #f5d487);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 12px rgba(245, 212, 135, 0.65), 0 2px 6px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.glass-range-slider::-webkit-slider-thumb:active {
+  transform: scale(1.16);
+}
+
+.speed-preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.speed-preset-btn {
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 252, 245, 0.78);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.speed-preset-btn.active {
+  border-color: rgba(245, 212, 135, 0.62);
+  background: rgba(245, 212, 135, 0.20);
+  color: var(--gold);
+  box-shadow: 0 0 10px rgba(245, 212, 135, 0.22);
+}
+
+.settings-divider {
+  height: 1px;
+  margin: 12px 0 11px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+}
+
+.settings-mode-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: rgba(188, 226, 255, 0.88);
+  background: rgba(120, 190, 255, 0.14);
+  border: 1px solid rgba(150, 210, 255, 0.28);
+}
+
+.admin-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-pass-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fffdf6;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.admin-pass-input::placeholder {
+  color: rgba(255, 252, 245, 0.42);
+}
+
+.admin-pass-input:focus {
+  border-color: rgba(245, 212, 135, 0.65);
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.admin-unlock-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 212, 135, 0.56);
+  background: rgba(245, 212, 135, 0.18);
+  color: var(--gold);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.admin-unlock-btn:hover {
+  background: rgba(245, 212, 135, 0.28);
+}
+
+.admin-err-msg {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #ff94a2;
+  text-align: left;
+  padding-left: 6px;
+}
+
+.admin-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-crown-badge {
+  font-size: 11.5px;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+
+.admin-logout-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 252, 245, 0.58);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.admin-logout-btn:hover {
+  color: #fff;
+}
+
+.admin-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.admin-action-btn {
+  height: 29px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 252, 245, 0.86);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.admin-action-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(245, 212, 135, 0.42);
+}
+
+.admin-action-btn.full-span {
+  grid-column: 1 / -1;
+}
+
+.admin-action-btn.danger {
+  color: #ffb3be;
+  border-color: rgba(255, 118, 136, 0.28);
+  background: rgba(255, 92, 116, 0.10);
+}
+
+.admin-action-btn.danger:hover,
+.admin-action-btn.danger.confirming {
+  background: rgba(255, 92, 116, 0.26);
+  border-color: rgba(255, 136, 152, 0.65);
+  color: #fff2f4;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mini-play-btn {
+  width: 34px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(245, 212, 135, 0.14);
+  color: var(--gold);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mini-import-btn {
+  flex: 1;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px dashed var(--gold-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.track-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--cream);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.track-item.active {
+  border-color: var(--gold-dim);
+  background: rgba(245, 212, 135, 0.14);
+  color: var(--gold);
+}
+
+.track-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.track-item.active .track-dot {
+  opacity: 1;
+}
+
+/* ============ 极简摄像头迷你窗（去掉实时视频背板模糊以保 60fps 零卡顿） ============ */
+.gesture-hud {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top));
+  right: 16px;
+  z-index: 26;
+  width: 120px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--gold-line);
+  background: rgba(8, 15, 30, 0.90);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.camera-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #030712;
+}
+
+#cameraVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  opacity: 0.78;
+}
+
+#handOverlayCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.camera-live-dot {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.camera-live-dot.tracking {
+  background: #4be8b4;
+  box-shadow: 0 0 8px rgba(75, 232, 180, 0.85);
+}
+
+.camera-live-dot.loading {
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(245, 212, 135, 0.8);
+  animation: camDotPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes camDotPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+.camera-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.gesture-icons-row {
+  margin-top: 5px;
+  display: flex;
+  justify-content: space-around;
+  font-size: 13px;
+}
+
+.gesture-icons-row span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.42;
+  transition: opacity 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.gesture-icons-row span.active {
+  opacity: 1;
+  background: rgba(245, 212, 135, 0.26);
+  box-shadow: 0 0 10px rgba(245, 212, 135, 0.45);
+  transform: scale(1.14);
+}
+
+/* ============ 极简底部纯图标胶囊（画面绝对干净！） ============ */
+.bottom-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.44);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.25);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(10, 20, 42, 0.42) 100%);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+.dock-icon-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cream);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dock-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.dock-icon-btn:hover {
+  background: rgba(245, 212, 135, 0.14);
+  color: var(--gold);
+}
+
+.dock-icon-btn.morph-cycle-btn {
+  color: var(--gold);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 244, 212, 0.24), rgba(245, 212, 135, 0.08) 72%);
+  border-color: rgba(245, 212, 135, 0.38);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.42), 0 0 16px rgba(245, 212, 135, 0.16);
+}
+
+.dock-icon-btn.morph-cycle-btn .morph-star-svg {
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 0 5px rgba(245, 212, 135, 0.38));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock-icon-btn.morph-cycle-btn.pulse .morph-star-svg {
+  transform: scale(1.18);
+}
+
+.dock-icon-btn:active {
+  transform: scale(0.9);
+}
+
+.photo-count-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1c140b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.card-unread-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(245, 212, 135, 0.92);
+  animation: camDotPulse 1.5s ease-in-out infinite;
+}
+
+/* ============ 极简高级感拆信引导浮标（悬浮于信封正上方，零冗余文字） ============ */
+.letter-invite-pill {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  right: -2px;
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px 7px 11px;
+  border-radius: 999px;
+  border-top: 1px solid rgba(255, 255, 255, 0.44);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.42);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(14, 24, 46, 0.72));
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
+    0 12px 30px rgba(0, 0, 0, 0.42),
+    0 0 18px rgba(245, 212, 135, 0.18);
+  color: rgba(255, 250, 238, 0.95);
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: inviteRiseIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards, inviteFloat 2.8s ease-in-out 0.6s infinite;
+  transition: transform 0.2s ease, opacity 0.3s ease, border-color 0.2s ease;
+}
+
+.letter-invite-pill::after {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  right: 27px;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: rgba(16, 26, 48, 0.86);
+  border-right: 1px solid rgba(245, 212, 135, 0.38);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.38);
+}
+
+.letter-invite-pill:hover {
+  border-color: rgba(245, 212, 135, 0.7);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.6),
+    0 14px 34px rgba(0, 0, 0, 0.5),
+    0 0 24px rgba(245, 212, 135, 0.32);
+}
+
+.letter-invite-pill:active {
+  transform: scale(0.95);
+}
+
+.letter-invite-pill .invite-spark {
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(245, 212, 135, 0.85);
+}
+
+.letter-invite-pill .invite-arrow {
+  color: rgba(245, 212, 135, 0.78);
+  font-size: 14px;
+  line-height: 1;
+  margin-left: 1px;
+  transform: translateY(-0.5px);
+}
+
+.dock-icon-btn.invite-pulse::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 212, 135, 0.78);
+  pointer-events: none;
+  animation: envelopeHalo 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.dock-icon-btn.invite-pulse {
+  color: #ffe3a3;
+  box-shadow: 0 0 16px rgba(245, 212, 135, 0.32);
+}
+
+@keyframes inviteRiseIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes inviteFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
+}
+
+@keyframes envelopeHalo {
+  0%   { opacity: 0.85; transform: scale(0.94); }
+  70%  { opacity: 0; transform: scale(1.42); }
+  100% { opacity: 0; transform: scale(1.42); }
+}
+
+/* ============ 通用弹窗蒙层（轻雾透光，让圣诞树星光穿透液态玻璃！） ============ */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(3, 7, 18, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: fadeIn 0.24s ease;
+}
+
+#cardModal {
+  align-items: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+}
+
+#photoModal {
+  align-items: center;
+  padding: calc(16px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+  background: rgba(3, 7, 18, 0.16);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+}
+
+.modal-close-float {
+  position: absolute;
+  top: -44px;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 18, 36, 0.78);
+  color: #fff;
+  font-size: 20px;
+  line-height: 32px;
+  cursor: pointer;
+}
+
+.modal-close-inline {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cream);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+/* ============ 拍立得查看器 ============ */
+.photo-viewer-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--gold-line);
+  background: rgba(10, 18, 36, 0.7);
+  color: var(--gold);
+  font-size: 20px;
+  line-height: 30px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.nav-arrow.gesture-flash {
+  transform: scale(1.22);
+  background: rgba(245, 212, 135, 0.34);
+  border-color: #fff3c8;
+  box-shadow: 0 0 18px rgba(245, 212, 135, 0.75);
+}
+
+/* 照片 3D 粒子独赏时的悬浮玻璃胶囊 */
+.photo-3d-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  border-left: 1px solid rgba(255, 255, 255, 0.26);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.32);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.15), rgba(10, 20, 42, 0.38));
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 10px 26px rgba(0, 0, 0, 0.38);
+  animation: glassPop 0.25s ease;
+}
+
+.mini-3d-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 252, 245, 0.86);
+  font-size: 19px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.mini-3d-btn.tree-return-btn {
+  color: var(--gold);
+}
+
+.mini-3d-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.mini-3d-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.mini-3d-btn:active {
+  transform: scale(0.9);
+}
+
+/* ============ 极致通透 Apple 液态玻璃照片查看卡 ============ */
+.photo-modal-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: glassPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.polaroid-stage.slide-next {
+  animation: cardSlideNext 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.polaroid-stage.slide-prev {
+  animation: cardSlidePrev 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes cardSlideNext {
+  0%   { opacity: 0.45; transform: translateX(34px) scale(0.96); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes cardSlidePrev {
+  0%   { opacity: 0.45; transform: translateX(-34px) scale(0.96); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.photo-top-dismiss {
+  width: min(82vw, 326px);
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -4px;
+}
+
+.glass-float-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border-top: 1px solid rgba(255, 255, 255, 0.52);
+  border-left: 1px solid rgba(255, 255, 255, 0.26);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 8px 20px rgba(0, 0, 0, 0.28);
+  color: rgba(255, 252, 246, 0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.glass-float-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.glass-float-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.glass-float-close:active {
+  transform: scale(0.9);
+}
+
+.crystal-glass-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 12px 12px 15px;
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(218, 236, 255, 0.06) 46%,
+    rgba(255, 246, 226, 0.11) 100%
+  );
+  backdrop-filter: blur(16px) saturate(195%) brightness(1.12);
+  -webkit-backdrop-filter: blur(16px) saturate(195%) brightness(1.12);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.62);
+  border-left: 1px solid rgba(255, 255, 255, 0.36);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 234, 188, 0.32);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.62),
+    inset 0 -14px 28px rgba(255, 255, 255, 0.05),
+    0 24px 60px rgba(0, 0, 0, 0.36);
+  color: rgba(255, 253, 248, 0.94);
+}
+
+.crystal-glass-card .polaroid-photo-wrap {
+  position: relative;
+  z-index: 2;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+}
+
+.polaroid-chin {
+  position: relative;
+  z-index: 2;
+  margin-top: 13px;
+  padding: 0 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.polaroid-chin.date-only {
+  justify-content: center;
+}
+
+.polaroid-chin.date-only .polaroid-caption {
+  display: none;
+}
+
+.crystal-glass-card .polaroid-caption {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 14px;
+  font-weight: 400;
+  color: rgba(255, 253, 248, 0.94);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.polaroid-date-clean {
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  color: rgba(255, 252, 244, 0.72);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+}
+
+.back-top-row {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+}
+
+.back-top-date {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: rgba(255, 244, 214, 0.72);
+  padding-top: 2px;
+}
+
+.back-corner-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+}
+
+.back-corner-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.back-save-btn {
+  border-color: rgba(245, 212, 135, 0.56);
+  background: rgba(245, 212, 135, 0.18);
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.crystal-glass-card .back-note-lines {
+  position: relative;
+  z-index: 2;
+  padding: 16px 12px;
+}
+
+.crystal-glass-card .back-note-lines p {
+  color: rgba(255, 253, 248, 0.94);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.32);
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-line;
+  cursor: text;
+}
+
+.back-note-textarea {
+  width: 100%;
+  min-height: 126px;
+  max-height: 190px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 212, 135, 0.44);
+  background: rgba(8, 16, 34, 0.36);
+  color: rgba(255, 253, 248, 0.96);
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.85;
+  text-align: center;
+  resize: none;
+  outline: none;
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.14);
+}
+
+.back-note-textarea::placeholder {
+  color: rgba(255, 252, 244, 0.42);
+}
+
+.back-note-textarea:focus {
+  border-color: rgba(245, 212, 135, 0.72);
+  background: rgba(8, 16, 34, 0.48);
+}
+
+.photo-float-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.48);
+  border-left: 1px solid rgba(255, 255, 255, 0.26);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.26);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+.pill-action-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 253, 248, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.note-indicator-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(245, 212, 135, 0.85);
+}
+
+.pill-action-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pill-action-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pill-action-btn:active {
+  transform: scale(0.9);
+}
+
+.pill-action-btn.gold-pill-btn {
+  color: var(--gold);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 244, 212, 0.24), rgba(245, 212, 135, 0.09) 70%);
+  border-color: rgba(245, 212, 135, 0.42);
+}
+
+.pill-action-btn.danger-pill-btn:hover {
+  color: #ff8ea0;
+  background: rgba(255, 128, 147, 0.14);
+}
+
+.photo-dots-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.photo-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  transition: all 0.22s ease;
+}
+
+.photo-dot.active {
+  width: 16px;
+  border-radius: 999px;
+  background: var(--gold);
+}
+
+.card-corner-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.mini-circle-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 252, 245, 0.88);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mini-circle-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mini-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.upload-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wide-particle-btn {
+  width: 56px;
+  font-size: 18px;
+}
+
+.wide-particle-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ============ 4 & 5 号液态玻璃色盘 + 粒子记忆同款悬浮发光玻璃球 ============ */
+.xmas-card.theme-obsidian {
+  background: linear-gradient(155deg, rgba(24, 30, 48, 0.54) 0%, rgba(9, 13, 24, 0.68) 100%);
+  color: #f8f6f0;
+  --card-accent: #9fd8ff;
+  --card-border: rgba(180, 214, 255, 0.24);
+  --card-inner-border: rgba(180, 214, 255, 0.14);
+  --card-muted: rgba(240, 244, 252, 0.64);
+}
+
+.xmas-card.theme-champagne {
+  background: linear-gradient(145deg, rgba(168, 126, 74, 0.34) 0%, rgba(64, 42, 24, 0.36) 100%);
+  color: #fffaf0;
+  --card-accent: #ffe29e;
+  --card-border: rgba(255, 226, 158, 0.32);
+  --card-inner-border: rgba(255, 226, 158, 0.18);
+  --card-muted: rgba(255, 246, 226, 0.72);
+}
+
+.orb-dock {
+  margin: 0 auto;
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+.orb-dock.in-settings {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 18px;
+}
+
+.glass-orb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: inset -3px -3px 6px rgba(0, 0, 0, 0.35), inset 3px 3px 6px rgba(255, 255, 255, 0.45);
+}
+
+.orb-frost     { background: radial-gradient(circle at 32% 30%, #ffffff, #a6c8e8 70%, #5b7b9e); }
+.orb-pine      { background: radial-gradient(circle at 32% 30%, #6ce2b8, #196b52 68%, #092c21); }
+.orb-obsidian  { background: radial-gradient(circle at 32% 30%, #5a6c94, #1c2438 68%, #080b14); }
+.orb-champagne { background: radial-gradient(circle at 32% 30%, #fff2c6, #d4a052 68%, #6b461c); }
+.orb-velvet    { background: radial-gradient(circle at 32% 30%, #ff8ca4, #9c2240 68%, #3c0a17); }
+
+.glass-orb.active {
+  transform: scale(1.22);
+  border-color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.6), inset 2px 2px 5px rgba(255, 255, 255, 0.55);
+}
+
+.visual-toolbar-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.polaroid-stage {
+  width: min(82vw, 326px);
+  perspective: 1200px;
+  transform: translateX(var(--swipe-x, 0px));
+  transition: transform 0.16s ease-out;
+}
+
+.polaroid-3d {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.polaroid-3d.flipped {
+  transform: rotateY(180deg);
+}
+
+.polaroid-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.polaroid-front {
+  position: relative;
+}
+
+.polaroid-photo-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(8, 16, 30, 0.32);
+  transition: aspect-ratio 0.25s ease;
+}
+
+.polaroid-photo-wrap.wide-photo {
+  aspect-ratio: 4 / 3;
+}
+
+.polaroid-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.polaroid-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  padding: 20px 18px;
+}
+
+.back-note-lines {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.back-note-lines p {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.9;
+  color: #3f342d;
+  word-break: break-word;
+}
+
+.back-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #9b8c80;
+}
+
+.icon-danger-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(181, 72, 86, 0.1);
+  color: #b54856;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-danger-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ============ 液态玻璃抽屉（挂照片） & 悬浮透明卡片容器 ============ */
+.glass-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 86dvh;
+  overflow-y: auto;
+  padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.48);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(10, 19, 38, 0.62) 100%);
+  backdrop-filter: blur(30px) saturate(185%);
+  -webkit-backdrop-filter: blur(30px) saturate(185%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 -16px 48px rgba(0, 0, 0, 0.5);
+  animation: sheetUp 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 卡片外层彻底透明无多余黑框，让液态玻璃卡片直接悬浮在发光圣诞树上！ */
+.card-modal-shell {
+  width: min(92vw, 410px);
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  animation: glassPop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============ 高定 Apple 液态玻璃拍照 & 传图面板（与卡片/拍立得同源通透质感） ============ */
+.upload-modal-shell {
+  width: min(92vw, 448px);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: glassPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.upload-glass-card {
+  width: 100%;
+  border-radius: 28px;
+  padding: 12px;
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(220, 236, 255, 0.09) 48%,
+    rgba(255, 244, 218, 0.11) 100%
+  );
+  backdrop-filter: blur(22px) saturate(195%) brightness(1.08);
+  -webkit-backdrop-filter: blur(22px) saturate(195%) brightness(1.08);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.60);
+  border-left: 1px solid rgba(255, 255, 255, 0.34);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 232, 184, 0.30);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.56),
+    inset 0 -16px 32px rgba(255, 255, 255, 0.04),
+    0 28px 66px rgba(0, 0, 0, 0.42);
+}
+
+.upload-glass-inner {
+  position: relative;
+  z-index: 2;
+  padding: 12px 14px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.06) 0%, rgba(8, 16, 32, 0.14) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sheet-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+
+.glass-segment-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.seg-pill-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 252, 245, 0.68);
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.seg-pill-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.seg-pill-btn:hover {
+  color: rgba(255, 253, 248, 0.94);
+}
+
+.seg-pill-btn.active {
+  background: linear-gradient(145deg, rgba(255, 246, 222, 0.26), rgba(245, 212, 135, 0.14));
+  border-color: rgba(245, 212, 135, 0.56);
+  color: var(--gold);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.upload-dropzone.glass-viewfinder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 280px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.08), rgba(6, 12, 24, 0.34));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.32), 0 10px 28px rgba(0, 0, 0, 0.26);
+  overflow: hidden;
+  cursor: pointer;
+  margin-bottom: 0;
+  transition: aspect-ratio 0.25s ease;
+}
+
+.selfie-live-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: rgba(4, 9, 18, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#selfieVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+  transition: filter 0.25s ease;
+}
+
+#selfieVideo.beauty-on {
+  filter: brightness(1.07) contrast(0.94) saturate(1.09) sepia(0.03);
+}
+
+#selfieVideo.rear-cam {
+  transform: none;
+}
+
+.selfie-beauty-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 244, 232, 0.13) 0%, rgba(255, 232, 224, 0.04) 55%, rgba(12, 18, 34, 0.14) 100%);
+  mix-blend-mode: screen;
+  transition: opacity 0.25s ease;
+}
+
+.selfie-beauty-glow.off {
+  opacity: 0;
+}
+
+/* 精致四角取景微光角标（替代老气整框） */
+.viewfinder-corners {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  z-index: 3;
+  transition: inset 0.18s ease, opacity 0.2s ease;
+}
+
+.viewfinder-corners i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(255, 244, 214, 0.68);
+  border-style: solid;
+  border-width: 0;
+}
+
+.viewfinder-corners i:nth-child(1) { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 5px; }
+.viewfinder-corners i:nth-child(2) { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 5px; }
+.viewfinder-corners i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 5px; }
+.viewfinder-corners i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 5px; }
+
+.upload-dropzone.snapping .viewfinder-corners {
+  inset: 18px;
+}
+
+/* 真实机械快门光圈眨眼 + 白光闪光灯效果 */
+.camera-shutter-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+}
+
+.camera-shutter-fx::before,
+.camera-shutter-fx::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: #02050c;
+  transform: scaleY(0);
+}
+
+.camera-shutter-fx::before { top: 0; transform-origin: top center; }
+.camera-shutter-fx::after  { bottom: 0; transform-origin: bottom center; }
+
+.camera-shutter-fx.fire {
+  opacity: 1;
+}
+
+.camera-shutter-fx.fire::before,
+.camera-shutter-fx.fire::after {
+  animation: shutterBlade 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.camera-flash-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, #ffffff 0%, #fffaf0 65%, rgba(255, 250, 236, 0.92) 100%);
+  opacity: 0;
+}
+
+.camera-flash-fx.fire {
+  animation: cameraFlashSweep 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes shutterBlade {
+  0%   { transform: scaleY(0); }
+  45%  { transform: scaleY(1); }
+  100% { transform: scaleY(0); }
+}
+
+@keyframes cameraFlashSweep {
+  0%   { opacity: 0; }
+  14%  { opacity: 0.96; }
+  100% { opacity: 0; }
+}
+
+@keyframes polaroidDevelop {
+  0%   { filter: brightness(1.65) saturate(0.45) blur(4px); transform: scale(1.035); }
+  100% { filter: brightness(1) saturate(1) blur(0); transform: scale(1); }
+}
+
+.selfie-control-dock {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(8, 16, 32, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
+}
+
+.selfie-control-dock .selfie-mini-btn {
+  justify-self: start;
+}
+
+.selfie-control-dock .selfie-shutter-btn {
+  justify-self: center;
+}
+
+.beauty-pill-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 252, 244, 0.78);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.beauty-pill-btn.dock-beauty-pill {
+  justify-self: end;
+}
+
+.beauty-pill-btn.active {
+  border-color: rgba(245, 212, 135, 0.65);
+  background: rgba(245, 212, 135, 0.20);
+  color: var(--gold);
+  box-shadow: 0 0 12px rgba(245, 212, 135, 0.24);
+}
+
+.selfie-shutter-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.16);
+  padding: 4px;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(255, 248, 224, 0.28);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.selfie-shutter-btn span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff 0%, #f8f0dc 100%);
+  transition: transform 0.12s ease;
+}
+
+.selfie-shutter-btn:active,
+.selfie-shutter-btn.pressed {
+  transform: scale(0.91);
+}
+
+.selfie-shutter-btn:active span,
+.selfie-shutter-btn.pressed span {
+  transform: scale(0.86);
+}
+
+.selfie-mini-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 253, 248, 0.92);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.selfie-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+#uploadPreviewImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: rgba(4, 9, 18, 0.55);
+}
+
+#uploadPreviewImg.developing {
+  animation: polaroidDevelop 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.multi-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(12, 20, 38, 0.48);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(245, 212, 135, 0.52);
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.retake-glass-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(10, 18, 34, 0.48);
+  backdrop-filter: blur(14px) saturate(170%);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  color: rgba(255, 252, 244, 0.92);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.retake-glass-pill:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.placeholder-svg {
+  width: 34px;
+  height: 34px;
+  color: var(--gold);
+  opacity: 0.78;
+}
+
+.placeholder-sub {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 252, 244, 0.68);
+}
+
+/* 全新极简编辑式玻璃留言区（彻底告别丑陋笨重双黑框） */
+.glass-caption-stack {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  padding: 4px 12px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.04) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+
+.glass-caption-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+
+.caption-tag {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 252, 244, 0.78);
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.caption-tag.gold {
+  color: var(--gold);
+  background: rgba(245, 212, 135, 0.14);
+  border-color: rgba(245, 212, 135, 0.36);
+}
+
+.glass-caption-row input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 253, 248, 0.96);
+  font-family: var(--serif);
+  font-size: 13.5px;
+  letter-spacing: 0.03em;
+  outline: none;
+  padding: 2px 0;
+}
+
+.glass-caption-row input::placeholder {
+  color: rgba(255, 252, 244, 0.46);
+  font-family: var(--sans);
+  font-size: 12.5px;
+}
+
+.glass-caption-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+}
+
+/* 悬浮在玻璃卡片下方的液态玻璃操作胶囊（与卡片/拍立得完全统一的高级设计） */
+.upload-float-pill {
+  padding: 6px;
+  gap: 6px;
+}
+
+.upload-pill-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 253, 248, 0.90);
+  font-family: var(--sans);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.upload-pill-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.upload-pill-btn.primary-gold {
+  background: linear-gradient(145deg, rgba(255, 240, 198, 0.34), rgba(245, 212, 135, 0.18));
+  border-color: rgba(245, 212, 135, 0.62);
+  color: #fff6dc;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.55), 0 6px 18px rgba(245, 212, 135, 0.18);
+}
+
+.upload-pill-btn.primary-gold:not(:disabled):hover {
+  background: linear-gradient(145deg, rgba(255, 242, 206, 0.46), rgba(245, 212, 135, 0.26));
+  transform: translateY(-1px);
+}
+
+.upload-pill-btn.secondary-particle {
+  color: var(--gold);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+.upload-pill-btn.secondary-particle:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(245, 212, 135, 0.48);
+  transform: translateY(-1px);
+}
+
+.upload-pill-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.upload-pill-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ============ 液态玻璃圣诞卡片（5 款通透流光材质 + 多封星光信箱） ============ */
+.xmas-card-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  overflow-y: auto;
+}
+
+.card-carousel-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.card-carousel-row .nav-arrow {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+
+.letter-dots-bar {
+  margin-top: -2px;
+  margin-bottom: -2px;
+}
+
+.letter-dots-bar .photo-dot.unread {
+  background: rgba(245, 212, 135, 0.58);
+  box-shadow: 0 0 6px rgba(245, 212, 135, 0.55);
+}
+
+.gold-corner-btn {
+  border-color: rgba(245, 212, 135, 0.45);
+  color: var(--gold);
+  background: rgba(245, 212, 135, 0.14);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.xmas-card {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border-radius: 26px;
+  transition: background 0.35s ease, border-color 0.35s ease;
+}
+
+/* ============ 双面 3D 翻转液态玻璃卡片容器（预览页 & 编辑页共用） ============ */
+.xmas-card-3d-wrap {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  perspective: 1400px;
+}
+
+.xmas-card-3d {
+  display: grid;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xmas-card-3d.flipped {
+  transform: rotateY(180deg);
+}
+
+.xmas-card-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.xmas-card-front-face {
+  transform: rotateY(0deg);
+  pointer-events: auto;
+}
+
+.xmas-card-3d.flipped .xmas-card-front-face {
+  pointer-events: none;
+}
+
+.xmas-card-back-face {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.xmas-card-3d.flipped .xmas-card-back-face {
+  pointer-events: auto;
+}
+
+.xmas-card-back-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100%;
+}
+
+.card-back-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-back-head .card-corner-tools.inline-tools {
+  position: static;
+  margin: 0;
+}
+
+.card-back-date {
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  color: var(--card-muted);
+}
+
+.card-back-body-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 8px;
+}
+
+.card-back-note-text {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  line-height: 2;
+  letter-spacing: 0.04em;
+  color: inherit;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.card-back-note-text.is-empty {
+  color: var(--card-muted);
+  opacity: 0.62;
+  font-size: 13.5px;
+  letter-spacing: 0.1em;
+}
+
+.editor-back-textarea {
+  width: 100%;
+  min-height: 180px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.95;
+  padding: 14px 12px;
+}
+
+.card-back-foot-mark {
+  text-align: center;
+  font-size: 12px;
+  color: var(--card-accent);
+  opacity: 0.72;
+  letter-spacing: 0.2em;
+}
+
+.has-badge-btn {
+  position: relative;
+}
+
+.mini-gold-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(245, 212, 135, 0.9);
+}
+
+.card-view-pill .pill-action-btn.copied-ok,
+.editor-action-pill .pill-action-btn.copied-ok {
+  border-color: rgba(110, 236, 178, 0.65);
+  color: #8df5c6;
+  background: rgba(75, 232, 180, 0.16);
+}
+
+.unified-glass-pill {
+  gap: 2px;
+  padding: 4px 5px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(12, 22, 42, 0.42) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.44);
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(245, 212, 135, 0.28);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+    0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+.unified-glass-pill .pill-action-btn {
+  width: 38px;
+  height: 34px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  color: rgba(255, 253, 248, 0.86);
+}
+
+.unified-glass-pill .pill-action-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.unified-glass-pill .pill-action-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: transparent;
+  color: #fffdf8;
+}
+
+.pill-sep {
+  width: 1px;
+  height: 14px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.pill-link-cta {
+  height: 34px;
+  padding: 0 15px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #f7df9f;
+  font-family: var(--serif);
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.16s ease;
+}
+
+.pill-link-cta .cta-spark {
+  font-size: 11px;
+  opacity: 0.92;
+  text-shadow: 0 0 10px rgba(245, 212, 135, 0.75);
+}
+
+.pill-link-cta:hover {
+  background: rgba(245, 212, 135, 0.14);
+  color: #fff6dc;
+}
+
+.pill-link-cta:active {
+  transform: scale(0.95);
+}
+
+.xmas-card-inner {
+  position: relative;
+  z-index: 2;
+  padding: 18px 22px 20px;
+  border-radius: 18px;
+  border: 1px solid var(--card-border);
+}
+
+/* 1. 冰晶透白液态玻璃 */
+.xmas-card.theme-frost {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(230, 240, 255, 0.11) 48%,
+    rgba(255, 244, 220, 0.14) 100%
+  );
+  color: #fffdf8;
+  --card-accent: #f8dc96;
+  --card-border: rgba(255, 255, 255, 0.24);
+  --card-inner-border: rgba(255, 255, 255, 0.16);
+  --card-muted: rgba(255, 252, 244, 0.72);
+}
+
+/* 2. 极光松绿液态玻璃 */
+.xmas-card.theme-pine {
+  background: linear-gradient(
+    145deg,
+    rgba(30, 108, 84, 0.38) 0%,
+    rgba(12, 48, 38, 0.28) 52%,
+    rgba(24, 84, 66, 0.32) 100%
+  );
+  color: #f8f5ec;
+  --card-accent: #f5d68c;
+  --card-border: rgba(245, 214, 140, 0.28);
+  --card-inner-border: rgba(245, 214, 140, 0.16);
+  --card-muted: rgba(248, 245, 236, 0.7);
+}
+
+/* 3. 绯红宝石液态玻璃 */
+.xmas-card.theme-velvet {
+  background: linear-gradient(
+    145deg,
+    rgba(134, 30, 54, 0.42) 0%,
+    rgba(64, 14, 28, 0.30) 52%,
+    rgba(104, 24, 46, 0.36) 100%
+  );
+  color: #fff9f0;
+  --card-accent: #f8d892;
+  --card-border: rgba(248, 216, 146, 0.3);
+  --card-inner-border: rgba(248, 216, 146, 0.18);
+  --card-muted: rgba(255, 249, 240, 0.72);
+}
+
+.card-emblem {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+  color: var(--card-accent);
+  filter: drop-shadow(0 2px 10px rgba(248, 216, 146, 0.35));
+}
+
+.card-emblem svg { width: 40px; height: 40px; }
+.card-emblem:empty { display: none; }
+
+.card-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 23px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.26);
+}
+
+.card-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px auto 16px;
+  width: 56%;
+  color: var(--card-accent);
+  font-size: 11px;
+}
+
+.card-divider::before,
+.card-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--card-border);
+}
+
+.card-to {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 13.5px;
+  letter-spacing: 0.12em;
+  color: var(--card-accent);
+}
+
+.xmas-card.align-center .card-to { text-align: center; }
+.xmas-card.align-left .card-to { text-align: left; }
+
+.card-body p {
+  margin: 0 0 11px;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.92;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.24);
+}
+
+.xmas-card.align-center .card-body { text-align: center; }
+.xmas-card.align-left .card-body { text-align: left; }
+
+.card-footer-note {
+  margin: 14px 0 0;
+  padding-top: 11px;
+  border-top: 1px solid var(--card-inner-border);
+  font-family: var(--serif);
+  font-size: 12px;
+  color: var(--card-accent);
+  text-align: center;
+}
+
+.card-footer-note:empty { display: none; }
+
+.card-sign-row {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--serif);
+  font-size: 11.5px;
+  color: var(--card-muted);
+}
+
+.card-action-icons,
+.designer-bottom-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ============ 极简所见即所得 · 原位液态玻璃卡片编辑页 ============ */
+.card-editor-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.editor-glass-card {
+  width: 100%;
+}
+
+.editor-card-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 18px;
+}
+
+.editor-minimal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.orb-dock.compact-orbs {
+  margin: 0;
+  gap: 8px;
+  padding: 5px 10px;
+}
+
+.orb-dock.compact-orbs .glass-orb {
+  width: 18px;
+  height: 18px;
+}
+
+.editor-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-emblem-btn {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  margin: 0 auto 8px;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.editor-emblem-btn:hover {
+  transform: scale(1.08);
+}
+
+.editor-emblem-btn:empty {
+  display: none;
+}
+
+.inline-glass-input,
+.inline-glass-textarea {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 6px;
+  color: inherit;
+  font-family: var(--serif);
+  outline: none;
+  padding: 4px 6px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.inline-glass-input::placeholder,
+.inline-glass-textarea::placeholder {
+  color: var(--card-muted);
+  opacity: 0.65;
+}
+
+.inline-glass-input:hover,
+.inline-glass-textarea:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.inline-glass-input:focus,
+.inline-glass-textarea:focus {
+  background: rgba(255, 255, 255, 0.07);
+  border-bottom-color: var(--card-accent);
+}
+
+.inline-glass-input.title-input {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
+}
+
+.inline-glass-input.to-input {
+  font-size: 13.5px;
+  letter-spacing: 0.12em;
+  color: var(--card-accent);
+  margin-bottom: 8px;
+}
+
+.editor-glass-card.align-center .to-input,
+.editor-glass-card.align-center .body-input {
+  text-align: center;
+}
+
+.editor-glass-card.align-left .to-input,
+.editor-glass-card.align-left .body-input {
+  text-align: left;
+}
+
+.inline-glass-textarea.body-input {
+  font-size: 14.5px;
+  line-height: 1.88;
+  resize: none;
+  min-height: 136px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.2);
+}
+
+.inline-glass-input.footer-input {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--card-inner-border);
+  border-radius: 0;
+  font-size: 12px;
+  color: var(--card-accent);
+  text-align: center;
+}
+
+.editor-sign-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.inline-glass-input.sign-input {
+  width: 48%;
+  font-size: 11.5px;
+  color: var(--card-muted);
+}
+
+.inline-glass-input.date-input {
+  text-align: left;
+}
+
+.inline-glass-input.from-input {
+  text-align: right;
+}
+
+.editor-action-pill .wide-save-pill {
+  width: 52px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(245, 212, 135, 0.26); border-radius: 999px; }
+
+/* ============ 桌面端居中适配 (>= 768px) ============ */
+@media (min-width: 768px) {
+  .top-hud {
+    padding: 20px 26px 10px;
+  }
+
+  .brand-title {
+    font-size: 16px;
+    letter-spacing: 0.24em;
+  }
+
+  .modal-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .glass-card {
+    border-radius: 24px;
+    border-bottom: 1px solid rgba(255, 224, 158, 0.24);
+    padding: 18px;
+    animation: glassPop 0.25s ease;
+  }
+}
+
+@keyframes liquidFlow {
+  0%, 100% { transform: translateX(-38%) rotate(8deg); opacity: 0.7; }
+  50% { transform: translateX(38%) rotate(8deg); opacity: 1; }
+}
+
+@keyframes glassPop {
+  from { opacity: 0; transform: scale(0.95) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sheetUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
